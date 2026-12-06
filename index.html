@@ -75,7 +75,7 @@ const jsPsych = initJsPsych({
   on_finish: async () => {
     if (SAVE_MODE === "local") {
       downloadCSV();
-    } else if (SAVE_MODE === "google_script" && GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL !== "BURAYA_GOOGLE_SCRIPT_WEB_APP_URL") {
+    } else if (SAVE_MODE === "google_script" && GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL !== "https://script.google.com/macros/s/AKfycbzFGVALNTiLcCapsCl60rt-cIX7BFQidZYUyBGxvs5Wsge93nihvnpxBuDkJwKljz8HQw/exec") {
       jsPsych.getDisplayElement().innerHTML =
         "<p>Verileriniz kaydediliyor, lütfen pencereyi kapatmayın...</p>";
       try {
