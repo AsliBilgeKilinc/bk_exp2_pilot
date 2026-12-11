@@ -26,7 +26,7 @@
 <body></body>
 <script>
 /* =====================================================================
-   BOUBA-KIKI PILOT: her sekil tek tek gosterilir, B = buba, K = kiki
+   BOUBA-KIKI PILOT (7 SEKIL: 5 - 8): her sekil tek tek gosterilir, B = buba, K = kiki
    ===================================================================== */
 
 // ------------------------- AYARLAR (burayi duzenleyin) -------------------------
@@ -35,8 +35,9 @@ const LABEL_KIKI  = "kiki";
 const KEY_BOUBA   = "b";
 const KEY_KIKI    = "k";
 
-const N_SHAPES    = 10;
-const STIM_PATH   = (i) => `stimuli_shapes/shape_level_${i}.png`;
+const SHAPE_LEVELS = [5, 5.5, 6, 6.5, 7, 7.5, 8];
+const N_SHAPES     = SHAPE_LEVELS.length;
+const STIM_PATH    = (lvl) => `stimuli_shapes/shape_level_${lvl}.png`;
 const STIM_SIZE_VMIN = 50;
 
 const N_REPS_DEFAULT = 10;
@@ -57,7 +58,7 @@ const CONSENT_HTML = `
   <div class="left">
     <h2>Gönüllü Katılım Formu</h2>
     <p>Bu araştırma, Orta Doğu Teknik Üniversitesi (ODTÜ) Psikoloji Bölümü bünyesinde yürütülen ses sembolizmi doktora araştırma programı kapsamında gerçekleştirilen bir pilot çalışmadır. Çalışma kapsamında, ses verilmeksizin ekranda tek tek gösterilen geometrik şekillerin hangi isme (<em>"buba"</em> veya <em>"kiki"</em>) daha uygun göründüğüne ilişkin ilk izleniminizi değerlendirmeniz istenmektedir.</p>
-    <p><strong>Süreç ve Süre:</strong> Çalışmaya katılımınız tamamen gönüllülük esasına dayanmaktadır. Kısa alıştırma denemelerinin ardından 10 farklı şekil sırayla gösterilecektir; herhangi bir ses duyulmayacaktır. Çalışmanın tamamlanması ortalama 3–5 dakika sürmektedir.</p>
+    <p><strong>Süreç ve Süre:</strong> Çalışmaya katılımınız tamamen gönüllülük esasına dayanmaktadır. Kısa alıştırma denemelerinin ardından 7 farklı şekil sırayla gösterilecektir; herhangi bir ses duyulmayacaktır. Çalışmanın tamamlanması ortalama 3–5 dakika sürmektedir.</p>
     <p><strong>Gönüllülük ve Ayrılma Hakkı:</strong> Çalışmaya katılmak zorunda değilsiniz ve istediğiniz herhangi bir aşamada, hiçbir gerekçe göstermeden tarayıcı penceresini kapatarak çalışmadan ayrılabilirsiniz. Çalışmadan ayrılmanız herhangi bir olumsuz sonuç doğurmaz.</p>
     <p><strong>Gizlilik ve Veri Kullanımı:</strong> Toplanan demografik bilgiler (yaş, cinsiyet, ana dil ve 6 yaşından önce Türkçe dışında öğrenilen anadil düzeyinde dil bilgisi) ile tuş yanıtlarınız ve tepki süreleriniz kimlik bilgileriniz kaydedilmeden anonim olarak saklanacak ve yalnızca bilimsel araştırma, akademik yayın ve tez amaçları doğrultusunda analiz edilecektir.</p>
     <p><strong>İletişim:</strong> Çalışma ile ilgili sorularınız veya geri bildirimleriniz için araştırmacı <strong>Aslı Bilge Kılınç</strong> ile (<em>kilinc.bilge@metu.edu.tr</em>) iletişime geçebilirsiniz.</p>
@@ -93,6 +94,7 @@ const jsPsych = initJsPsych({
 jsPsych.data.addProperties({
   participant_id: participant_id,
   n_reps: N_REPS,
+  shape_levels: SHAPE_LEVELS.join(","),
   screen_w: screen.width,
   screen_h: screen.height,
   window_w: window.innerWidth,
@@ -106,7 +108,7 @@ function downloadCSV() {
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `bk_pilot_${participant_id}.csv`;
+  a.download = `bk_pilot_7shapes_${participant_id}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -115,7 +117,7 @@ function downloadCSV() {
 async function sendToGoogleScript() {
   const payload = JSON.stringify({
     participant_id: participant_id,
-    filename: `bk_pilot_${participant_id}.csv`,
+    filename: `bk_pilot_7shapes_${participant_id}.csv`,
     csv: jsPsych.data.get().csv()
   });
   await fetch(GOOGLE_SCRIPT_URL, {
@@ -134,7 +136,7 @@ const stimHTML = (src) => `
 function makeTrial(level, rep) {
   return {
     level: level,
-    shape_id: "SF_" + String(level).padStart(2, "0"),
+    shape_id: "SF_" + String(level).replace(".", "_"),
     filename: `shape_level_${level}.png`,
     src: STIM_PATH(level),
     rep: rep
@@ -144,9 +146,10 @@ function makeTrial(level, rep) {
 function buildTestTrials(nReps) {
   const out = [];
   for (let r = 1; r <= nReps; r++) {
-    const levels = jsPsych.randomization.shuffle(Array.from({ length: N_SHAPES }, (_, i) => i + 1));
+    const levels = jsPsych.randomization.shuffle([...SHAPE_LEVELS]);
     if (out.length > 0 && levels[0] === out[out.length - 1].level) {
-      const j = 1 + Math.floor(Math.random() * (N_SHAPES - 1));
+      const candidates = levels.slice(1).map((_, idx) => idx + 1);
+      const j = candidates[Math.floor(Math.random() * candidates.length)];
       [levels[0], levels[j]] = [levels[j], levels[0]];
     }
     levels.forEach((lv) => out.push(makeTrial(lv, r)));
@@ -190,7 +193,7 @@ timeline.push({
 // 3) Gorselleri onceden yukle
 timeline.push({
   type: jsPsychPreload,
-  images: Array.from({ length: N_SHAPES }, (_, i) => STIM_PATH(i + 1)),
+  images: SHAPE_LEVELS.map((lv) => STIM_PATH(lv)),
   message: "<p>Çalışma yükleniyor, lütfen bekleyin...</p>",
   error_message: "<p>Görseller yüklenemedi. Lütfen sayfayı yenileyin; sorun sürerse araştırmacıyla iletişime geçin.</p>",
   max_load_time: 60000,
@@ -305,7 +308,7 @@ function trialProcedure(phase, trials) {
 }
 
 // Alistirma
-const practiceLevels = jsPsych.randomization.shuffle([1, N_SHAPES]);
+const practiceLevels = jsPsych.randomization.shuffle([SHAPE_LEVELS[0], SHAPE_LEVELS[SHAPE_LEVELS.length - 1]]);
 timeline.push(trialProcedure("practice", practiceLevels.map((lv) => makeTrial(lv, 0))));
 
 timeline.push({
@@ -317,7 +320,7 @@ timeline.push({
   data: { phase: "pre_test" }
 });
 
-// 7) Asil deneme blogu
+// 7) Asil deneme blogu (7 sekil x N_REPS = varsayilan 70 test denemesi)
 timeline.push(trialProcedure("test", buildTestTrials(N_REPS)));
 
 // 8) Bitis ekrani
