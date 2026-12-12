@@ -26,7 +26,7 @@
 <body></body>
 <script>
 /* =====================================================================
-   BOUBA-KIKI PILOT (7 SEKIL: 5 - 8): her sekil tek tek gosterilir, B = buba, K = kiki
+   BOUBA-KIKI PILOT (7 SEKIL - SET 2: 2.20 - 3.10, adim 0.15): B = buba, K = kiki
    ===================================================================== */
 
 // ------------------------- AYARLAR (burayi duzenleyin) -------------------------
@@ -35,9 +35,20 @@ const LABEL_KIKI  = "kiki";
 const KEY_BOUBA   = "b";
 const KEY_KIKI    = "k";
 
-const SHAPE_LEVELS = [5, 5.5, 6, 6.5, 7, 7.5, 8];
-const N_SHAPES     = SHAPE_LEVELS.length;
-const STIM_PATH    = (lvl) => `stimuli_shapes/shape_level_${lvl}.png`;
+const STIM_FOLDER = "stimuli_shapes";
+const SHAPE_STIMULI = [
+  { step: 1, n: 2.20, filename: "set2_step_01_n_2.20.png" },
+  { step: 2, n: 2.35, filename: "set2_step_02_n_2.35.png" },
+  { step: 3, n: 2.50, filename: "set2_step_03_n_2.50.png" },
+  { step: 4, n: 2.65, filename: "set2_step_04_n_2.65.png" },
+  { step: 5, n: 2.80, filename: "set2_step_05_n_2.80.png" },
+  { step: 6, n: 2.95, filename: "set2_step_06_n_2.95.png" },
+  { step: 7, n: 3.10, filename: "set2_step_07_n_3.10.png" }
+];
+
+const SHAPE_LEVELS = SHAPE_STIMULI.map((item) => item.n);
+const N_SHAPES     = SHAPE_STIMULI.length;
+const STIM_PATH    = (filename) => `${STIM_FOLDER}/${filename}`;
 const STIM_SIZE_VMIN = 50;
 
 const N_REPS_DEFAULT = 10;
@@ -125,6 +136,7 @@ const jsPsych = initJsPsych({
 jsPsych.data.addProperties({
   participant_id: participant_id,
   sona_code: sona_code,
+  stim_set: "SET_2_2.20_3.10_step0.15",
   n_reps: N_REPS,
   shape_levels: SHAPE_LEVELS.join(","),
   screen_w: screen.width,
@@ -140,7 +152,7 @@ function downloadCSV() {
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `bk_pilot_7shapes_${participant_id}.csv`;
+  a.download = `bk_pilot_set2_${participant_id}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -150,7 +162,7 @@ async function sendToGoogleScript() {
   const payload = JSON.stringify({
     participant_id: participant_id,
     sona_code: sona_code,
-    filename: `bk_pilot_7shapes_${participant_id}.csv`,
+    filename: `bk_pilot_set2_${participant_id}.csv`,
     csv: jsPsych.data.get().csv()
   });
   await fetch(GOOGLE_SCRIPT_URL, {
@@ -166,12 +178,15 @@ const stimHTML = (src) => `
   <img class="stim" src="${src}" alt="" style="width:${STIM_SIZE_VMIN}vmin;height:${STIM_SIZE_VMIN}vmin;">
   <p class="reminder"><b>${KEY_BOUBA.toUpperCase()}</b> = ${LABEL_BOUBA} &nbsp;&nbsp;&nbsp;&nbsp; <b>${KEY_KIKI.toUpperCase()}</b> = ${LABEL_KIKI}</p>`;
 
-function makeTrial(level, rep) {
+function makeTrial(stimObj, rep) {
   return {
-    level: level,
-    shape_id: "SF_" + String(level).replace(".", "_"),
-    filename: `shape_level_${level}.png`,
-    src: STIM_PATH(level),
+    step_index: stimObj.step,
+    level: stimObj.n,
+    n2: stimObj.n,
+    n3: stimObj.n,
+    shape_id: "SF_SET2_STEP" + String(stimObj.step).padStart(2, "0") + "_N" + stimObj.n.toFixed(2).replace(".", "_"),
+    filename: stimObj.filename,
+    src: STIM_PATH(stimObj.filename),
     rep: rep
   };
 }
@@ -179,13 +194,13 @@ function makeTrial(level, rep) {
 function buildTestTrials(nReps) {
   const out = [];
   for (let r = 1; r <= nReps; r++) {
-    const levels = jsPsych.randomization.shuffle([...SHAPE_LEVELS]);
-    if (out.length > 0 && levels[0] === out[out.length - 1].level) {
-      const candidates = levels.slice(1).map((_, idx) => idx + 1);
+    const shuffled = jsPsych.randomization.shuffle([...SHAPE_STIMULI]);
+    if (out.length > 0 && shuffled[0].n === out[out.length - 1].level) {
+      const candidates = shuffled.slice(1).map((_, idx) => idx + 1);
       const j = candidates[Math.floor(Math.random() * candidates.length)];
-      [levels[0], levels[j]] = [levels[j], levels[0]];
+      [shuffled[0], shuffled[j]] = [shuffled[j], shuffled[0]];
     }
-    levels.forEach((lv) => out.push(makeTrial(lv, r)));
+    shuffled.forEach((item) => out.push(makeTrial(item, r)));
   }
   return out;
 }
@@ -226,7 +241,7 @@ timeline.push({
 // 3) Gorselleri onceden yukle
 timeline.push({
   type: jsPsychPreload,
-  images: SHAPE_LEVELS.map((lv) => STIM_PATH(lv)),
+  images: SHAPE_STIMULI.map((item) => STIM_PATH(item.filename)),
   message: "<p>Çalışma yükleniyor, lütfen bekleyin...</p>",
   error_message: "<p>Görseller yüklenemedi. Lütfen sayfayı yenileyin; sorun sürerse araştırmacıyla iletişime geçin.</p>",
   max_load_time: 60000,
@@ -315,8 +330,11 @@ function trialProcedure(phase, trials) {
         choices: [KEY_BOUBA, KEY_KIKI],
         data: {
           phase: phase,
+          step_index: jsPsych.timelineVariable("step_index"),
           shape_id: jsPsych.timelineVariable("shape_id"),
           level: jsPsych.timelineVariable("level"),
+          n2: jsPsych.timelineVariable("n2"),
+          n3: jsPsych.timelineVariable("n3"),
           filename: jsPsych.timelineVariable("filename"),
           rep: jsPsych.timelineVariable("rep")
         },
@@ -340,9 +358,12 @@ function trialProcedure(phase, trials) {
   };
 }
 
-// Alistirma
-const practiceLevels = jsPsych.randomization.shuffle([SHAPE_LEVELS[0], SHAPE_LEVELS[SHAPE_LEVELS.length - 1]]);
-timeline.push(trialProcedure("practice", practiceLevels.map((lv) => makeTrial(lv, 0))));
+// Alistirma (en yumusak ve en keskin uc sekiller)
+const practiceItems = jsPsych.randomization.shuffle([
+  SHAPE_STIMULI[0],
+  SHAPE_STIMULI[SHAPE_STIMULI.length - 1]
+]);
+timeline.push(trialProcedure("practice", practiceItems.map((item) => makeTrial(item, 0))));
 
 timeline.push({
   type: jsPsychHtmlKeyboardResponse,
