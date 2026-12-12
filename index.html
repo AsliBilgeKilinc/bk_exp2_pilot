@@ -51,8 +51,8 @@ const MIN_HEIGHT  = 480;
 const SAVE_MODE = "google_script";
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzFGVALNTiLcCapsCl60rt-cIX7BFQidZYUyBGxvs5Wsge93nihvnpxBuDkJwKljz8HQw/exec";
 
-// SONA veya baska bir platform tamamlama URL'si varsa buraya girin
-const COMPLETION_URL = "";
+// ODTU SONA tamamlama (return) URL'si (experiment_id=790)
+const SONA_RETURN_BASE_URL = "https://metu-tr.sona-systems.com/default.aspx?p_return_experiment_id=790";
 
 const CONSENT_HTML = `
   <div class="left">
@@ -66,10 +66,30 @@ const CONSENT_HTML = `
 
 // ------------------------- URL parametreleri / katilimci -------------------------
 const params = new URLSearchParams(window.location.search);
+const sona_code =
+  params.get("sona_code") ||
+  params.get("SURVEY_CODE") ||
+  params.get("survey_code") ||
+  params.get("id") ||
+  "";
+
 const participant_id =
-  params.get("participant") || params.get("PROLIFIC_PID") || params.get("PARTICIPANT_ID") || params.get("id") ||
+  sona_code ||
+  params.get("participant") ||
+  params.get("PROLIFIC_PID") ||
+  params.get("PARTICIPANT_ID") ||
   "P" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+
 const N_REPS = parseInt(params.get("reps")) || N_REPS_DEFAULT;
+
+function buildSonaCompletionUrl() {
+  if (!SONA_RETURN_BASE_URL) return "";
+  const url = new URL(SONA_RETURN_BASE_URL);
+  if (sona_code) {
+    url.searchParams.set("survey_code", sona_code);
+  }
+  return url.toString();
+}
 
 // ------------------------- jsPsych baslat -------------------------
 const jsPsych = initJsPsych({
@@ -78,21 +98,33 @@ const jsPsych = initJsPsych({
       downloadCSV();
     } else if (SAVE_MODE === "google_script" && GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL !== "BURAYA_GOOGLE_SCRIPT_WEB_APP_URL") {
       jsPsych.getDisplayElement().innerHTML =
-        "<p>Verileriniz kaydediliyor, lütfen pencereyi kapatmayın...</p>";
+        "<p>Verileriniz kaydediliyor ve SONA krediniz için yönlendiriliyorsunuz, lütfen pencereyi kapatmayın...</p>";
       try {
         await sendToGoogleScript();
       } catch (err) {
         console.error("Veri gonderme hatasi:", err);
       }
     }
-    jsPsych.getDisplayElement().innerHTML =
-      "<p>Çalışma tamamlandı. Katıldığınız için teşekkür ederiz. Bu sayfayı kapatabilirsiniz.</p>";
-    if (COMPLETION_URL) window.location.href = COMPLETION_URL;
+
+    const completionUrl = buildSonaCompletionUrl();
+    if (completionUrl) {
+      jsPsych.getDisplayElement().innerHTML =
+        `<p>Çalışma tamamlandı. Katıldığınız için teşekkür ederiz.</p>` +
+        (sona_code ? `<p>Katılımcı / Onay Kodunuz: <b>${sona_code}</b></p>` : "") +
+        `<p>ODTÜ SONA sistemine yönlendiriliyorsunuz...</p>`;
+      setTimeout(() => {
+        window.location.assign(completionUrl);
+      }, 1200);
+    } else {
+      jsPsych.getDisplayElement().innerHTML =
+        "<p>Çalışma tamamlandı. Katıldığınız için teşekkür ederiz. Bu sayfayı kapatabilirsiniz.</p>";
+    }
   }
 });
 
 jsPsych.data.addProperties({
   participant_id: participant_id,
+  sona_code: sona_code,
   n_reps: N_REPS,
   shape_levels: SHAPE_LEVELS.join(","),
   screen_w: screen.width,
@@ -117,6 +149,7 @@ function downloadCSV() {
 async function sendToGoogleScript() {
   const payload = JSON.stringify({
     participant_id: participant_id,
+    sona_code: sona_code,
     filename: `bk_pilot_7shapes_${participant_id}.csv`,
     csv: jsPsych.data.get().csv()
   });
